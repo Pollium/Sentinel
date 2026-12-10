@@ -46,7 +46,8 @@ packages/apps/api/
     tests/                      # infrastructure, imported via the @tests alias
         setup.ts                # env, the per-slot schema, the session-cutoff and rate-limit stubs
         harness.ts              # useApp(): builds the app once per file; resets the DB, providerHealth,
-                                # the completion ceiling and the session cutoffs before every test
+                                # the completion ceiling, the settled usage and the session cutoffs
+                                # before every test
         operators.ts            # seedOperator(), tokenFor(), tokenIssuedEarlier(), bearer(), OPERATOR_ID
         seed.ts                 # seedProvider(), seedApiKey() (CLIENT_SECRET), seedUsage(), seedFailure(), pricedModel()
         fake-upstream.ts        # a local Fastify that scripts upstream responses and records every call

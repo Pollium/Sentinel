@@ -111,7 +111,11 @@ The web reads both through `UsageSliceService`: one slice of a window (totals, t
 before it, days, weekday hours, latency median, slowest 5% and spans, failures by cause, and the
 share of every provider, model and key), whole for `/tower/overview` or narrowed to one provider,
 model or key for `/tower/providers/:id/usage`, `/tower/models/:model/usage` and
-`/tower/keys/:id/usage`. Timestamps are UTC without a zone,
+`/tower/keys/:id/usage`. The overview is pushed every few seconds, so `settledUsage` keeps each
+window's settled hours (everything before the last whole hour that ended over a minute ago) once
+per hour and every read queries only the rows after them; the median and the slowest 5% stay exact
+because the kept part carries each group's latency counts, merged by `utils/latencies.ts`. A scoped
+slice is one request and settles on the spot. Timestamps are UTC without a zone,
 so bounds go to Postgres as ISO strings, never as `Date`s the driver would shift to local time.
 `InFlight` counts what is open right now: `trackInFlight(reply)` increments and the reply's
 `close` event decrements, which is why a stream stays counted until its last byte.

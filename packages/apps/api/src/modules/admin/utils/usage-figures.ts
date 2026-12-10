@@ -1,7 +1,7 @@
 import { ObjectLiteral, SelectQueryBuilder } from 'typeorm';
-import { UsageRange, UsageScope } from '../contracts/domain/usage';
+import { Figures, UsageRange, UsageScope, UsageSums } from '../contracts/domain/usage';
 
-export interface FiguresRow{
+export interface SumsRow{
     requests: string;
     errors: string;
     inputTokens: string | null;
@@ -9,21 +9,23 @@ export interface FiguresRow{
     outputTokens: string | null;
     costUsd: string | null;
     unpricedRequests: string;
+}
+
+export interface FiguresRow extends SumsRow{
     medianMs: string | null;
 }
 
-interface Figures{
-    requests: number;
-    errors: number;
-    inputTokens: number;
-    cachedTokens: number;
-    outputTokens: number;
-    costUsd: number;
-    unpricedRequests: number;
-    medianLatencyMs: number;
-}
-
 const UNPRICED = 'COUNT(*) FILTER (WHERE row.kind = \'chat\' AND row.status < 400 AND row."costUsd" = 0 AND row."inputTokens" + row."outputTokens" > 0)';
+
+const SUMS: Record<keyof UsageSums, string> = {
+    requests: 'COUNT(*)',
+    errors: 'COUNT(*) FILTER (WHERE row.status >= 400)',
+    inputTokens: 'SUM(row."inputTokens")',
+    cachedTokens: 'SUM(row."cachedTokens")',
+    outputTokens: 'SUM(row."outputTokens")',
+    costUsd: 'SUM(row."costUsd")',
+    unpricedRequests: UNPRICED
+};
 
 const MEDIAN_LATENCY = 'percentile_cont(0.5) WITHIN GROUP (ORDER BY row."latencyMs")';
 export const SLOWEST_LATENCY = 'percentile_cont(0.95) WITHIN GROUP (ORDER BY row."latencyMs")';
@@ -35,23 +37,36 @@ export const scoped = <T extends ObjectLiteral>(query: SelectQueryBuilder<T>, ra
     return query;
 };
 
-export const withFigures = <T extends ObjectLiteral>(query: SelectQueryBuilder<T>): SelectQueryBuilder<T> => query
-    .select('COUNT(*)', 'requests')
-    .addSelect('COUNT(*) FILTER (WHERE row.status >= 400)', 'errors')
-    .addSelect('SUM(row."inputTokens")', 'inputTokens')
-    .addSelect('SUM(row."cachedTokens")', 'cachedTokens')
-    .addSelect('SUM(row."outputTokens")', 'outputTokens')
-    .addSelect('SUM(row."costUsd")', 'costUsd')
-    .addSelect(UNPRICED, 'unpricedRequests')
-    .addSelect(MEDIAN_LATENCY, 'medianMs');
+export const withSums = <T extends ObjectLiteral>(query: SelectQueryBuilder<T>): SelectQueryBuilder<T> =>
+    Object.entries(SUMS).reduce((built, [field, sum]) => built.addSelect(sum, field), query.select([]));
 
-export const figuresOf = (row: FiguresRow | undefined): Figures => ({
+export const withSumsOf = <T extends ObjectLiteral>(query: SelectQueryBuilder<T>, alias: string): SelectQueryBuilder<T> =>
+    Object.keys(SUMS).reduce((built, field) => built.addSelect(`SUM(${alias}."${field}")`, field), query.select([]));
+
+export const withFigures = <T extends ObjectLiteral>(query: SelectQueryBuilder<T>): SelectQueryBuilder<T> =>
+    withSums(query).addSelect(MEDIAN_LATENCY, 'medianMs');
+
+export const sumsOf = (row: SumsRow | undefined): UsageSums => ({
     requests: Number(row?.requests ?? 0),
     errors: Number(row?.errors ?? 0),
     inputTokens: Number(row?.inputTokens ?? 0),
     cachedTokens: Number(row?.cachedTokens ?? 0),
     outputTokens: Number(row?.outputTokens ?? 0),
     costUsd: Number(row?.costUsd ?? 0),
-    unpricedRequests: Number(row?.unpricedRequests ?? 0),
+    unpricedRequests: Number(row?.unpricedRequests ?? 0)
+});
+
+export const figuresOf = (row: FiguresRow | undefined): Figures => ({
+    ...sumsOf(row),
     medianLatencyMs: Math.round(Number(row?.medianMs ?? 0))
+});
+
+export const addSums = (a: UsageSums, b: UsageSums): UsageSums => ({
+    requests: a.requests + b.requests,
+    errors: a.errors + b.errors,
+    inputTokens: a.inputTokens + b.inputTokens,
+    cachedTokens: a.cachedTokens + b.cachedTokens,
+    outputTokens: a.outputTokens + b.outputTokens,
+    costUsd: a.costUsd + b.costUsd,
+    unpricedRequests: a.unpricedRequests + b.unpricedRequests
 });
