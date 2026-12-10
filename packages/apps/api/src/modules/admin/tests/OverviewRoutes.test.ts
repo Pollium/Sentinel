@@ -1,7 +1,11 @@
+import Usage from '@/modules/providers/models/Usage';
 import { GatewayOverview, LATENCY_SPAN_EDGES_MS, UsageWindow } from '@sentinel/contracts/usage/domain';
 import { shiftDay, utcDay } from '@sentinel/contracts/shared/day';
 import { inFlight } from '@/modules/providers/services/proxy/InFlight';
 import { LIVE_MINUTES } from '@/modules/admin/services/LiveMinutes';
+import { settledUsage } from '@/modules/admin/services/SettledUsage';
+import { UsageRange } from '@/modules/admin/contracts/domain/usage';
+import { boundsOf } from '@/modules/admin/utils/usage-range';
 import { useApp } from '@tests/harness';
 import { seedApiKey, seedFailure, seedProvider, seedUsage } from '@tests/seed';
 import { OPERATOR_ID, operatorHeaders, seedOperator } from '@tests/operators';
@@ -15,6 +19,7 @@ const WITHIN_WEEK_DAYS_AGO = 2;
 const PREVIOUS_WEEK_DAYS_AGO = 10;
 const WITHIN_MONTH_DAYS_AGO = 10;
 const BEFORE_MONTH_DAYS_AGO = 60;
+const MINUTE_MS = 60_000;
 const EMPTY_TOTALS = {
     requests: 0,
     errors: 0,
@@ -25,6 +30,50 @@ const EMPTY_TOTALS = {
     costUsd: 0,
     unpricedRequests: 0,
     latency: { medianMs: 0, slowestMs: 0, spans: Array.from({ length: LATENCY_SPAN_EDGES_MS.length + 1 }, () => 0) }
+};
+
+interface LatencyRow{
+    medianMs: number;
+    slowestMs: number;
+}
+
+interface GroupLatencyRow extends LatencyRow{
+    group: string;
+}
+
+interface SpanRow{
+    span: number;
+    requests: string;
+}
+
+const percentiles = (range: UsageRange) => Usage.createQueryBuilder('row')
+    .select('percentile_cont(0.5) WITHIN GROUP (ORDER BY row."latencyMs")', 'medianMs')
+    .addSelect('percentile_cont(0.95) WITHIN GROUP (ORDER BY row."latencyMs")', 'slowestMs')
+    .where('row."createdAt" >= :since', { since: range.since?.toISOString() });
+
+const medianBy = async (group: string, range: UsageRange): Promise<Record<string, number>> => {
+    const rows = await percentiles(range).addSelect(group, 'group').groupBy(group).getRawMany<GroupLatencyRow>();
+    return Object.fromEntries(rows.map((row) => [row.group, Math.round(row.medianMs)]));
+};
+
+const postgresLatencies = async (range: UsageRange) => {
+    const total = await percentiles(range).getRawOne<LatencyRow>();
+    const spans = await Usage.createQueryBuilder('row')
+        .select(`width_bucket(row."latencyMs", ARRAY[${LATENCY_SPAN_EDGES_MS.join(', ')}])`, 'span')
+        .addSelect('COUNT(*)', 'requests')
+        .where('row."createdAt" >= :since', { since: range.since?.toISOString() })
+        .groupBy('1')
+        .getRawMany<SpanRow>();
+    const counted = new Map(spans.map((row) => [row.span, Number(row.requests)]));
+
+    return {
+        medianMs: Math.round(total?.medianMs ?? 0),
+        slowestMs: Math.round(total?.slowestMs ?? 0),
+        spans: Array.from({ length: LATENCY_SPAN_EDGES_MS.length + 1 }, (_, span) => counted.get(span) ?? 0),
+        byProvider: await medianBy('row."providerId"', range),
+        byKey: await medianBy('row."apiKeyId"', range),
+        byDay: await medianBy('to_char(row."createdAt"::date, \'YYYY-MM-DD\')', range)
+    };
 };
 
 const isoWeekdayOf = (at: Date): number => {
@@ -270,6 +319,50 @@ describe('overview route', () => {
             { cause: 'rejected', status: 529, attempts: 2 },
             { cause: 'unreachable', status: 0, attempts: 1 }
         ]);
+    });
+
+    it('keeps the median, the slowest 5% and the spans exact across settled and fresh traffic', async () => {
+        const [first, second] = [await seedApiKey('snt_first'), await seedApiKey('snt_second')];
+        const [openrouter, bedrock] = [await seedProvider('chat'), await seedProvider('chat')];
+        const { range, settledUntil } = boundsOf(UsageWindow.Month);
+        const finished = noonDaysAgo(WITHIN_WEEK_DAYS_AGO);
+        const settledToday = new Date(settledUntil.getTime() - MINUTE_MS);
+        const traffic = [
+            { providerId: openrouter.id, apiKeyId: first.id, latencyMs: 100, at: finished },
+            { providerId: bedrock.id, apiKeyId: second.id, latencyMs: 300, at: finished },
+            { providerId: openrouter.id, apiKeyId: first.id, latencyMs: 300, at: finished },
+            { providerId: openrouter.id, apiKeyId: second.id, latencyMs: 500, at: settledToday },
+            { providerId: bedrock.id, apiKeyId: first.id, latencyMs: 1500, at: settledToday },
+            { providerId: openrouter.id, apiKeyId: first.id, latencyMs: 200 },
+            { providerId: openrouter.id, apiKeyId: second.id, latencyMs: 500 },
+            { providerId: bedrock.id, apiKeyId: second.id, latencyMs: 12_000 }
+        ];
+        for(const request of traffic) await seedUsage(request);
+
+        const overview = await read();
+        const postgres = await postgresLatencies(range);
+
+        expect(overview.totals.latency).toEqual({ medianMs: postgres.medianMs, slowestMs: postgres.slowestMs, spans: postgres.spans });
+        expect(Object.fromEntries(overview.providers.map((share) => [share.id, share.medianLatencyMs]))).toEqual(postgres.byProvider);
+        expect(Object.fromEntries(overview.keys.map((share) => [share.id, share.medianLatencyMs]))).toEqual(postgres.byKey);
+        expect(Object.fromEntries(overview.days.filter((day) => day.requests > 0).map((day) => [day.date, day.medianLatencyMs]))).toEqual(postgres.byDay);
+        expect(overview.totals.requests).toBe(traffic.length);
+        expect((await read()).totals).toEqual(overview.totals);
+    });
+
+    it('reads the settled hours of a window once and then only what came after them', async () => {
+        const key = await seedApiKey();
+        const provider = await seedProvider('chat');
+
+        await seedUsage({ providerId: provider.id, apiKeyId: key.id, at: noonDaysAgo(WITHIN_WEEK_DAYS_AGO) });
+        expect((await read()).totals.requests).toBe(1);
+
+        await seedUsage({ providerId: provider.id, apiKeyId: key.id, at: noonDaysAgo(WITHIN_WEEK_DAYS_AGO) });
+        await seedUsage({ providerId: provider.id, apiKeyId: key.id });
+        expect((await read()).totals.requests).toBe(2);
+
+        settledUsage.reset();
+        expect((await read()).totals.requests).toBe(3);
     });
 
     it('reports the requests the gateway is carrying right now', async () => {
