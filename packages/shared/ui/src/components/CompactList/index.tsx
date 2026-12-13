@@ -1,5 +1,6 @@
-import StatusDot, { StatusTone } from '../StatusDot';
 import PanelScroll from '../PanelScroll';
+import { StatusTone } from '../../contracts/status';
+import { TONE_TEXT } from '../../utils/format/tone-text';
 import { Link } from 'react-router-dom';
 
 interface CompactRow{
@@ -28,9 +29,8 @@ const CompactList = ({ rows, empty }: CompactListProps) => {
                     const content = (
                         <>
                             <span className='flex min-w-0 items-center gap-3'>
-                                {row.tone === undefined ? null : <StatusDot tone={row.tone} />}
                                 <span className='min-w-0'>
-                                    <span className='block truncate text-foreground'>{row.label}</span>
+                                    <span className={`block truncate ${row.tone === undefined ? 'text-foreground' : TONE_TEXT[row.tone]}`}>{row.label}</span>
                                     {row.note === undefined ? null : <span className='block truncate text-muted'>{row.note}</span>}
                                 </span>
                             </span>

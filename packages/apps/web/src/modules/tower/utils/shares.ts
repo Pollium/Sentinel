@@ -1,12 +1,9 @@
-import { ChartSplitLabels } from '@sentinel/ui/contracts/chart';
 import { GatewayShare } from '@sentinel/contracts/usage/domain';
 import { PublicGatewayProvider } from '@sentinel/contracts/providers/domain';
 import { percent } from '@sentinel/ui/utils/format/format-metrics';
 import { sum } from '@sentinel/ui/utils/metrics/period';
 
 const NO_SHARE = '—';
-
-export const SERVED_SPLIT: ChartSplitLabels = { done: 'Served', failed: 'Failed', unit: 'attempts' };
 
 interface KindServed{
     served: number;
@@ -26,10 +23,4 @@ export const kindShare = (provider: PublicGatewayProvider, providers: PublicGate
     const { served, total } = servedOf(provider, providers, shares);
 
     return served === 0 ? NO_SHARE : percent(served, total);
-};
-
-export const kindFraction = (provider: PublicGatewayProvider, providers: PublicGatewayProvider[], shares: GatewayShare[]): number => {
-    const { served, total } = servedOf(provider, providers, shares);
-
-    return served === 0 ? 0 : served / total;
 };

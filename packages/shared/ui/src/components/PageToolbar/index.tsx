@@ -15,7 +15,7 @@ const PageToolbar = ({ title, children }: PageToolbarProps) => {
     return (
         <>
             {createPortal(
-                <h1 className='min-w-0 truncate text-[0.9375rem] font-semibold tracking-tight text-foreground'>{title}</h1>,
+                <h1 className='min-w-0 truncate text-[0.8125rem] font-medium text-foreground'>{title}</h1>,
                 titleSlot
             )}
             {createPortal(children, actionsSlot)}

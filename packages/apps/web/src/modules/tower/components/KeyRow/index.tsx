@@ -1,7 +1,5 @@
 import KeyActions from '@/modules/tower/components/KeyActions';
 import ListRow from '@sentinel/ui/components/ListRow';
-import ShareMeter from '@sentinel/ui/components/ShareMeter';
-import StatusDot from '@sentinel/ui/components/StatusDot';
 import { PublicGatewayApiKey } from '@sentinel/contracts/keys/domain';
 import { count } from '@sentinel/ui/utils/format/format-metrics';
 import { keyPath } from '@/modules/tower/utils/paths';
@@ -10,13 +8,12 @@ import { useNavigate } from 'react-router-dom';
 interface KeyRowProps{
     apiKey: PublicGatewayApiKey;
     requests: number;
-    fraction: number;
     isSelected: boolean;
 }
 
 const requestsLabel = (requests: number): string => `${count(requests)} ${requests === 1 ? 'request' : 'requests'}`;
 
-const KeyRow = ({ apiKey, requests, fraction, isSelected }: KeyRowProps) => {
+const KeyRow = ({ apiKey, requests, isSelected }: KeyRowProps) => {
     const navigate = useNavigate();
 
     return (
@@ -30,8 +27,9 @@ const KeyRow = ({ apiKey, requests, fraction, isSelected }: KeyRowProps) => {
                 to={keyPath(apiKey.id)}
                 label={apiKey.name}
                 isSelected={isSelected}
-                leading={apiKey.isActive ? undefined : <StatusDot tone='neutral' label='Off' />}
-                trailing={<ShareMeter fraction={fraction} label={requestsLabel(requests)} isLabelShown={isSelected} />}
+                tone={apiKey.isActive ? undefined : 'neutral'}
+                title={apiKey.isActive ? undefined : 'Off'}
+                trailing={requestsLabel(requests)}
             />
         </KeyActions>
     );

@@ -12,7 +12,7 @@ modules.
 ```
 main.tsx              mount({ name: 'sentinel', pages, layout, signIn, home, copy, wrap }) after the theme
 app/                  layouts/TowerLayout (reads /tower/me, then the chrome), components/TowerNav ·
-                      TowerTabBar · TowerJumpTo, navigation/items.ts (the header tabs and the phone tab bar)
+                      TowerTabBar · TowerJumpTo · TowerSidebar, navigation/items.ts (the sidebar groups and the phone tab bar)
 assets/styles/        index.css: the whole theme (HeroUI import, tokens, light/dark, glass, chrome motion)
 modules/<name>/       components/<Name>/index.tsx, hooks/use-*.ts, utils/*.ts, contracts/*.ts,
                       pages/{guest,public,protected}/**/{index,layout}.tsx
@@ -29,9 +29,11 @@ modules/<name>/       components/<Name>/index.tsx, hooks/use-*.ts, utils/*.ts, c
   context (`@sentinel/ui/contracts/session`). A `layout.tsx` wraps its sibling pages through
   `<Outlet>` and passes them a typed context (`contracts/tower-outlet.ts`). An unknown path renders
   `auth/pages/public/*/index.tsx`, which readable-react turns into a `*` route ranked ahead of its own
-  catch-all. Add the route to `app/navigation/items.ts` only when it belongs in the header tabs. There
-  is no sidebar: the tabs sit in the header from `lg`, the jump box joins them from `xl`, and below
-  `lg` the tab bar at the bottom takes over.
+  catch-all. Add the route to `app/navigation/items.ts` (`NAV_MAIN` or a `NAV_SECTIONS` group) only
+  when it belongs in the sidebar. From `lg` the sidebar (`app/components/TowerSidebar`: the jump box,
+  the grouped pages, the account and the theme) sits on the `side` canvas beside one inset panel; the
+  panel's top bar holds the `PageToolbar` title and actions. Below `lg` the sidebar hides and the tab
+  bar at the bottom takes over.
 - **Data.** Components pass a contracts route-table row straight to readable-react: read with
   `useQuery(route, { path, query })` (a missing path param keeps it idle) and render it through
   `QueryState` (`@sentinel/ui/components/QueryState`, readable-react's states drawn in the console's
@@ -64,8 +66,9 @@ modules/<name>/       components/<Name>/index.tsx, hooks/use-*.ts, utils/*.ts, c
   `@pollium/readable-react/...` for the packages (no relative imports), kebab-case file names except
   `Component/index.tsx`, one default-exported component per file, no comments, no `!important`.
 - **Look.** Calm and flat: gray selection, one-line rows, no badges or colour for decoration, glass
-  (`glass-surface`) only on floating chrome. The header tabs are text only: the active page in the
-  foreground colour, the rest muted, with no fill behind either. Reach for an `@sentinel/ui`
+  (`glass-surface`) only on floating chrome. Sections inside the panel are split by 1px `line`
+  borders, never cards. State shows as text colour (`TONE_TEXT`), never as a dot: a healthy row keeps
+  the foreground colour. Reach for an `@sentinel/ui`
   component (`PanelGrid`, `PanelCell`, `ListGroup`, `ListRow`, `FactList`, `SplitView`,
   `PageToolbar`, `ConfirmDialog`, `CopyOnce`, …) before writing markup again.
 
