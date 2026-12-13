@@ -4,6 +4,13 @@
 
 @theme inline {
     --color-canvas: var(--canvas);
+    --color-side: var(--side);
+    --color-panel: var(--panel);
+    --color-band: var(--band);
+    --color-line: var(--line);
+    --color-hover: var(--hover);
+    --color-pressed: var(--pressed);
+    --color-faint: var(--faint);
 }
 
 @theme static {
@@ -33,6 +40,13 @@
     --surface-tertiary: rgba(224, 224, 227, 0.85);
     --overlay: rgba(255, 255, 255, 0.72);
     --field-background: rgba(255, 255, 255, 0.55);
+    --side: #f4f4f5;
+    --panel: #ffffff;
+    --band: #f7f7f8;
+    --line: #ebebed;
+    --hover: rgba(0, 0, 0, 0.03);
+    --pressed: rgba(0, 0, 0, 0.055);
+    --faint: #a0a1a8;
 }
 
 :root:not(.dark, [data-theme="dark"]),
@@ -54,6 +68,13 @@
     --surface-tertiary: rgba(52, 52, 56, 0.85);
     --overlay: rgba(24, 24, 27, 0.68);
     --field-background: rgba(23, 23, 25, 0.55);
+    --side: #08090a;
+    --panel: #0f1011;
+    --band: #141516;
+    --line: #1f2023;
+    --hover: rgba(255, 255, 255, 0.03);
+    --pressed: rgba(255, 255, 255, 0.06);
+    --faint: #5c6068;
 }
 
 html.dark,
@@ -128,7 +149,6 @@ html {
 :root {
     --page-transition-duration: var(--duration-page);
     --layout-transition-duration: var(--duration-slow);
-    --app-header-height: 3.5rem;
 }
 
 @keyframes enter-rise {
@@ -162,34 +182,9 @@ html {
         var(--page-transition-duration);
 }
 
-.chrome-frame {
-    padding: 0.5rem;
-    transition: padding var(--layout-transition-duration) var(--ease-emphasized);
-}
-
-.chrome-surface {
-    border-radius: 1rem;
-    transition: border-radius var(--layout-transition-duration) var(--ease-emphasized);
-}
-
-@media (width < 64rem) {
-    .chrome-frame {
-        padding: 0;
-    }
-
-    .chrome-surface {
-        border-radius: 0;
-    }
-}
-
 @media (prefers-reduced-motion: reduce) {
     .animate-enter {
         animation: none;
-    }
-
-    .chrome-frame,
-    .chrome-surface {
-        transition: none;
     }
 }
 

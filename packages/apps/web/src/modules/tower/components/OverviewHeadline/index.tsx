@@ -7,7 +7,7 @@ import { liveTiles, periodTiles } from '@/modules/tower/utils/headline';
 import { useState } from 'react';
 
 const FIRST_TILE = 'requests';
-const ROW = 'grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3 lg:grid-cols-5';
+const ROW = '-mr-px grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5';
 
 interface OverviewHeadlineProps{
     overview: GatewayOverview;
@@ -27,12 +27,12 @@ const OverviewHeadline = ({ overview }: OverviewHeadlineProps) => {
     );
 
     return (
-        <section aria-label='Headline' className='flex flex-col gap-6'>
-            <div role='tablist' aria-label='Headline figures' className='flex flex-col gap-5'>
+        <section aria-label='Headline' className='flex flex-col'>
+            <div role='tablist' aria-label='Headline figures' className='overflow-hidden'>
                 <div className={ROW}>{period.map(tileOf)}</div>
-                <div className={ROW}>{now.map(tileOf)}</div>
+                <div className={`${ROW} bg-band`}>{now.map(tileOf)}</div>
             </div>
-            <div role='tabpanel' aria-label={chosen.label}>
+            <div role='tabpanel' aria-label={chosen.label} className='border-b border-line px-6 py-5'>
                 <TrendLines key={`${chosen.key}:${overview.window}`} lines={linesOf(chosen)} format={chosen.format} />
             </div>
         </section>

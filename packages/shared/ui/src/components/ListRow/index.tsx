@@ -1,3 +1,5 @@
+import { StatusTone } from '../../contracts/status';
+import { TONE_TEXT } from '../../utils/format/tone-text';
 import { ComponentPropsWithRef, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -5,20 +7,19 @@ interface ListRowProps extends Omit<ComponentPropsWithRef<typeof Link>, 'to' | '
     to: string;
     label: string;
     isSelected: boolean;
-    leading?: ReactNode;
+    tone?: StatusTone;
     trailing?: ReactNode;
 }
 
-const ListRow = ({ to, label, isSelected, leading, trailing, ...link }: ListRowProps) => (
+const ListRow = ({ to, label, isSelected, tone, trailing, ...link }: ListRowProps) => (
     <Link
         {...link}
         to={to}
         aria-current={isSelected ? 'page' : undefined}
-        className={`flex w-full items-center gap-3 rounded-lg px-3 py-1.5 text-left transition-colors ${isSelected ? 'bg-foreground/[0.06]' : 'hover:bg-foreground/[0.03]'}`}
+        className={`flex h-11 w-full shrink-0 items-center gap-3 border-b border-line px-6 text-left outline-none transition-colors focus-visible:bg-hover motion-reduce:transition-none ${isSelected ? 'bg-pressed' : 'hover:bg-hover'}`}
     >
-        {leading}
-        <span className='min-w-0 flex-1 truncate text-[0.8125rem] text-foreground'>{label}</span>
-        {trailing}
+        <span className={`min-w-0 flex-1 truncate text-[0.8125rem] ${tone === undefined ? 'text-foreground' : TONE_TEXT[tone]}`}>{label}</span>
+        {trailing === undefined ? null : <span className='shrink-0 text-[0.8125rem] tabular-nums text-muted'>{trailing}</span>}
     </Link>
 );
 

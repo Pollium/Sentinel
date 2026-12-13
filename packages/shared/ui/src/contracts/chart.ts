@@ -15,19 +15,6 @@ export interface ChartMeter{
     to?: string;
 }
 
-export interface ChartSplitLabels{
-    done: string;
-    failed: string;
-    unit: string;
-}
-
-export interface ChartSplit{
-    key: string;
-    label: string;
-    total: number;
-    failed: number;
-}
-
 export interface ChartPoint{
     date: string;
     value: number;

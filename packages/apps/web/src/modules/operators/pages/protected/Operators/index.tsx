@@ -21,7 +21,7 @@ const Operators = () => {
     const { operator: self } = useOutletContext<SessionOutlet>();
 
     return (
-        <div className='mx-auto flex w-full max-w-3xl flex-col gap-8'>
+        <div className='flex w-full flex-col pb-24 lg:pb-0'>
             <PageToolbar title='Operators'>
                 <InviteButton joinedEmails={operators.data?.map(({ email }) => email) ?? []} />
             </PageToolbar>

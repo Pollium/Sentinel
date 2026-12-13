@@ -3,7 +3,6 @@ import ListGroup from '@sentinel/ui/components/ListGroup';
 import ListRow from '@sentinel/ui/components/ListRow';
 import { PublicGatewayApiKey } from '@sentinel/contracts/keys/domain';
 import { GatewayShare } from '@sentinel/contracts/usage/domain';
-import { sum } from '@sentinel/ui/utils/metrics/period';
 import { isQuiet } from '@/modules/tower/utils/keys';
 
 interface KeyListProps{
@@ -16,12 +15,7 @@ interface KeyListProps{
 const KeyList = ({ keys, shares, selectedId, isAllSelected }: KeyListProps) => {
     const now = Date.now();
     const requests = new Map(shares.map((share) => [share.id, share.requests]));
-    const total = sum([...requests.values()]);
-    const rowOf = (key: PublicGatewayApiKey) => {
-        const served = requests.get(key.id) ?? 0;
-
-        return <KeyRow key={key.id} apiKey={key} requests={served} fraction={served === 0 ? 0 : served / total} isSelected={key.id === selectedId} />;
-    };
+    const rowOf = (key: PublicGatewayApiKey) => <KeyRow key={key.id} apiKey={key} requests={requests.get(key.id) ?? 0} isSelected={key.id === selectedId} />;
     const byUse = [...keys].sort((a, b) => Date.parse(b.lastUsedAt ?? b.createdAt) - Date.parse(a.lastUsedAt ?? a.createdAt));
     const inUse = byUse.filter((key) => !isQuiet(key, now));
     const quiet = byUse.filter((key) => isQuiet(key, now));
