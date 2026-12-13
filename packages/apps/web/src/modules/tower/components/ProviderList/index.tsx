@@ -23,7 +23,7 @@ const ProviderList = ({ providers, shares, selectedId, isAllSelected }: Provider
                 <ListRow to='/providers/all' label='All providers' isSelected={isAllSelected} />
             </div>
             {KINDS.map((kind) => {
-                const own = providers.filter((provider) => provider.kind === kind).sort((a, b) => a.name.localeCompare(b.name));
+                const own = providers.filter((provider) => provider.kind === kind).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
                 if(own.length === 0) return null;
 
                 const tone = worstTone(flaggedOf(own, now).map(({ look }) => look.tone));

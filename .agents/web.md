@@ -11,8 +11,8 @@ modules.
 
 ```
 main.tsx              mount({ name: 'sentinel', pages, layout, signIn, home, copy, wrap }) after the theme
-app/                  layouts/TowerLayout (reads /tower/me, then the chrome), components/TowerNav ·
-                      TowerTabBar · TowerJumpTo · TowerSidebar, navigation/items.ts (the sidebar groups and the phone tab bar)
+app/                  layouts/TowerLayout (reads /tower/me, then the chrome), components/TowerSidebar ·
+                      TowerTabBar, navigation/items.ts (the sidebar groups and the phone tab bar)
 assets/styles/        index.css: the whole theme (HeroUI import, tokens, light/dark, glass, chrome motion)
 modules/<name>/       components/<Name>/index.tsx, hooks/use-*.ts, utils/*.ts, contracts/*.ts,
                       pages/{guest,public,protected}/**/{index,layout}.tsx
@@ -30,7 +30,7 @@ modules/<name>/       components/<Name>/index.tsx, hooks/use-*.ts, utils/*.ts, c
   `<Outlet>` and passes them a typed context (`contracts/tower-outlet.ts`). An unknown path renders
   `auth/pages/public/*/index.tsx`, which readable-react turns into a `*` route ranked ahead of its own
   catch-all. Add the route to `app/navigation/items.ts` (`NAV_MAIN` or a `NAV_SECTIONS` group) only
-  when it belongs in the sidebar. From `lg` the sidebar (`app/components/TowerSidebar`: the jump box,
+  when it belongs in the sidebar. From `lg` the sidebar (`app/components/TowerSidebar`:
   the grouped pages, the account and the theme) sits on the `side` canvas beside one inset panel; the
   panel's top bar holds the `PageToolbar` title and actions. Below `lg` the sidebar hides and the tab
   bar at the bottom takes over.
