@@ -1,5 +1,4 @@
 import AccountMenu from '@/modules/auth/components/AccountMenu';
-import TowerJumpTo from '@/app/components/TowerJumpTo';
 import ThemeToggle from '@sentinel/ui/components/layout/ThemeToggle';
 import { NAV_MAIN, NAV_SECTIONS, NavEntry, NavSection } from '@/app/navigation/items';
 import { Operator } from '@sentinel/contracts/operators/domain';
@@ -57,8 +56,6 @@ const TowerSidebar = ({ operator }: TowerSidebarProps) => (
             <span className='truncate text-[0.8125rem] font-medium text-foreground'>Sentinel</span>
             <span className='text-[0.75rem] text-faint'>Pollium</span>
         </div>
-
-        <TowerJumpTo />
 
         <nav aria-label='Sentinel' className='flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto'>
             <div className='flex flex-col gap-px'>
