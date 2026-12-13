@@ -28,6 +28,7 @@ const ProvidersLayout = () => {
     const now = Date.now();
     const serving = providers.data?.filter((provider) => provider.isActive && !isCoolingAt(provider, now)).length ?? 0;
     const selectedId = parseRouteId(params.id);
+    const selectedVendor = params.vendor;
 
     return (
         <>
@@ -40,7 +41,7 @@ const ProvidersLayout = () => {
             </PageToolbar>
 
             <SplitView
-                isDetailFirst={selectedId !== undefined || isAll}
+                isDetailFirst={selectedId !== undefined || selectedVendor !== undefined || isAll}
                 list={(
                     <QueryState
                         query={providers}
@@ -54,7 +55,8 @@ const ProvidersLayout = () => {
                                 providers={loaded}
                                 shares={overview.data?.providers ?? []}
                                 selectedId={selectedId}
-                                isAllSelected={selectedId === undefined}
+                                selectedVendor={selectedVendor}
+                                isAllSelected={selectedId === undefined && selectedVendor === undefined}
                             />
                         )}
                     </QueryState>

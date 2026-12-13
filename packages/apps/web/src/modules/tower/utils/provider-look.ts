@@ -21,6 +21,9 @@ export const lookOf = (provider: PublicGatewayProvider, isCoolingDown: boolean):
 export const isCoolingAt = (provider: PublicGatewayProvider, now: number): boolean =>
     provider.cooldownUntil !== null && Date.parse(provider.cooldownUntil) > now;
 
+export const isServingAt = (provider: PublicGatewayProvider, now: number): boolean =>
+    provider.isActive && !isCoolingAt(provider, now);
+
 export const worstTone = (tones: (StatusTone | null)[]): 'danger' | 'warning' | undefined => {
     if(tones.includes('danger')) return 'danger';
     if(tones.includes('warning')) return 'warning';
