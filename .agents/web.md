@@ -34,6 +34,12 @@ modules/<name>/       components/<Name>/index.tsx, hooks/use-*.ts, utils/*.ts, c
   the grouped pages, the account and the theme) sits on the `side` canvas beside one inset panel; the
   panel's top bar holds the `PageToolbar` title and actions. Below `lg` the sidebar hides and the tab
   bar at the bottom takes over.
+- **Providers list.** `ProviderList` folds the accounts of one vendor under a single row
+  (`utils/vendors.ts`: same kind and `baseUrl` host; the vendor's name is the words every account name
+  shares, an account's label is what follows them). A vendor with one account stays a plain row.
+  Accounts that are off, cooling down or out of credits are pinned in a "Not serving" group above the
+  kinds, and the filter matches names and hosts. The vendor row links to `/providers/vendors/:vendor`
+  (`VendorPanel`: totals from the overview shares, then its accounts); its chevron only folds.
 - **Data.** Components pass a contracts route-table row straight to readable-react: read with
   `useQuery(route, { path, query })` (a missing path param keeps it idle) and render it through
   `QueryState` (`@sentinel/ui/components/QueryState`, readable-react's states drawn in the console's
