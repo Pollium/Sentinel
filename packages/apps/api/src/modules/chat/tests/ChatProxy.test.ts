@@ -266,6 +266,40 @@ describe('chat completions proxy', () => {
         expect(usage).toMatchObject({ inputTokens: 4, cachedTokens: 1, outputTokens: 2, status: 200 });
     });
 
+    it('estimates the usage of a stream that ended before the provider reported it, so the call is not recorded as free', async () => {
+        const provider = await seedChatProvider();
+        const sse = [
+            'data: {"model":"vendor/m1","choices":[{"delta":{"content":"Hello"}}]}\n\n',
+            'data: {"model":"vendor/m1","choices":[{"delta":{"content":" world"}}]}\n\n'
+        ].join('');
+        upstream.enqueue({ status: 200, sse });
+
+        await post({ model: 'm1', stream: true, messages: [{ role: 'user', content: 'a'.repeat(350) }] });
+
+        const usage = await waitForUsage(provider.id);
+        expect(usage).toMatchObject({ inputTokens: 109, cachedTokens: 0, outputTokens: 4, status: 200 });
+        expect(usage.costUsd).toBeGreaterThan(0);
+    });
+
+    it('counts the reasoning a stream carried when it estimates what was written', async () => {
+        const provider = await seedChatProvider();
+        const sse = 'data: {"model":"vendor/m1","choices":[{"delta":{"reasoning_content":"thinking it over"}}]}\n\n';
+        upstream.enqueue({ status: 200, sse });
+
+        await post({ model: 'm1', stream: true });
+
+        expect((await waitForUsage(provider.id)).outputTokens).toBe(5);
+    });
+
+    it('records no tokens for a streamed request the provider refused', async () => {
+        const provider = await seedChatProvider();
+        upstream.enqueue({ status: 400, json: { error: { message: 'bad request' } } });
+
+        await post({ model: 'm1', stream: true, messages: [{ role: 'user', content: 'hello' }] });
+
+        expect(await waitForUsage(provider.id)).toMatchObject({ inputTokens: 0, outputTokens: 0, status: 400 });
+    });
+
     it('rejects a request with no api key', async () => {
         const res = await post({ model: 'm1' }, null);
 

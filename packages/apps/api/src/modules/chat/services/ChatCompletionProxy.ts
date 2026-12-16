@@ -3,7 +3,7 @@ import { RuntimeError } from '@pollium/readable/app/errors';
 import { ChatCompletionRequest, CompletionUsage } from '../contracts/domain/completion';
 import { completionCeiling } from './CompletionCeiling';
 import { reasoningShape } from './ReasoningShape';
-import { tapSseUsage } from './StreamUsage';
+import { estimatedTokens, tapSseUsage } from './StreamUsage';
 import { secretCipher } from '@/shared/cipher';
 import { config } from '@/shared/config';
 import { BEARER_AUTH, authenticateClient } from '@/modules/keys/services/authenticate';
@@ -32,6 +32,10 @@ const sendOpenAiError = (reply: FastifyReply, status: number, message: string, t
     const body: OpenAiErrorBody = { error: { message, type, code } };
     return reply.status(status).send(body);
 };
+
+const charsOf = (value: unknown): number => value === undefined ? 0 : JSON.stringify(value).length;
+
+const sentCharsOf = (body: ChatCompletionRequest): number => charsOf(body.messages) + charsOf(body.tools);
 
 const usageOf = (payload: unknown): CompletionUsage | undefined => {
     if(typeof payload !== 'object' || payload === null) return undefined;
@@ -141,7 +145,12 @@ export default class ChatCompletionProxy{
         const recordOnce = () => {
             if(settled) return;
             settled = true;
-            record(tap.info.inputTokens, tap.info.cachedTokens, tap.info.outputTokens);
+            if(tap.info.reported || response.status >= 400){
+                record(tap.info.inputTokens, tap.info.cachedTokens, tap.info.outputTokens);
+                return;
+            }
+
+            record(estimatedTokens(sentCharsOf(body)), 0, estimatedTokens(tap.info.streamedChars));
         };
         reply.raw.on('finish', recordOnce);
         reply.raw.on('close', recordOnce);
