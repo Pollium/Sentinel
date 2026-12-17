@@ -15,6 +15,19 @@ export interface ProviderModel{
     reasoningReserve?: number | null;
     /** @type uint32 @minimum 1024 */
     contextWindow?: number | null;
+    label?: string | null;
+    supportsImages?: boolean;
+}
+
+export interface CatalogModel extends ProviderModel{
+    object: 'model';
+    created: number;
+    owned_by: string;
+}
+
+export interface ModelCatalog{
+    object: 'list';
+    data: CatalogModel[];
 }
 
 export type GatewayKind = 'chat' | 'voice' | 'search';
