@@ -26,8 +26,9 @@ modules/<name>/       components/<Name>/index.tsx, hooks/use-*.ts, utils/*.ts, c
   render outside the session (a signed-in visitor goes to `next`, or `/`), `protected` pages render
   inside `TowerLayout`, and a visitor without a session is sent to `/sign-in?next=`. `TowerLayout`
   reads `/tower/me` before it draws the chrome and hands the operator down as the `SessionOutlet`
-  context (`@sentinel/ui/contracts/session`). A `layout.tsx` wraps its sibling pages through
-  `<Outlet>` and passes them a typed context (`contracts/tower-outlet.ts`). An unknown path renders
+  context (`@sentinel/ui/contracts/session`). A `layout.tsx` wraps every page in its folder and
+  below it (`Providers/vendors/[vendor]` included) through `<Outlet>` and passes them a typed context
+  (`contracts/tower-outlet.ts`). An unknown path renders
   `auth/pages/public/*/index.tsx`, which readable-react turns into a `*` route ranked ahead of its own
   catch-all. Add the route to `app/navigation/items.ts` (`NAV_MAIN` or a `NAV_SECTIONS` group) only
   when it belongs in the sidebar. From `lg` the sidebar (`app/components/TowerSidebar`:
