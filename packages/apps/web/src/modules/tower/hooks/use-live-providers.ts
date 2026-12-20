@@ -27,6 +27,7 @@ export const useLiveProviders = (): LiveProviders => {
     return {
         data: lists.every((list) => list.data !== null) ? lists.flatMap((list) => list.data ?? []) : null,
         loading: lists.some((list) => list.loading),
+        fetching: lists.some((list) => list.fetching),
         error: lists.find((list) => list.error !== undefined)?.error,
         reload: () => lists.forEach((list) => list.reload())
     };
