@@ -16,7 +16,7 @@ interface AttemptCaller{
     model: string;
 }
 
-interface ExecutionPlan{
+export interface ExecutionPlan{
     providers: Provider[];
     build: (provider: Provider) => Attempt;
     signal: AbortSignal;

@@ -4,11 +4,12 @@ import { ChatCompletionRequest, CompletionUsage } from '../contracts/domain/comp
 import { completionCeiling } from './CompletionCeiling';
 import { reasoningShape } from './ReasoningShape';
 import { estimatedTokens, tapSseUsage } from './StreamUsage';
+import { runStreamWithCeiling } from './CeilingRetry';
+import { servingProviders } from './serving-providers';
 import { secretCipher } from '@/shared/cipher';
 import { config } from '@/shared/config';
 import { BEARER_AUTH, authenticateClient } from '@/modules/keys/services/authenticate';
 import { Attempt } from '@/modules/providers/contracts/domain/proxy';
-import { activeProviders } from '@/modules/providers/services/pool/active-providers';
 import { usageRecorder } from '@/modules/providers/services/pool/UsageRecorder';
 import { trackInFlight } from '@/modules/providers/services/proxy/InFlight';
 import ProviderExecutor, { StreamExecution } from '@/modules/providers/services/proxy/ProviderExecutor';
@@ -51,13 +52,11 @@ export default class ChatCompletionProxy{
 
         const body = request.body as ChatCompletionRequest;
 
-        let serving: Provider[];
         let execution: StreamExecution;
         const startedAt = Date.now();
 
         try{
-            const providers = await activeProviders('chat');
-            serving = providers.filter((provider) => provider.models.some((model) => model.id === body.model));
+            const serving = await servingProviders(body.model);
             if(serving.length === 0){
                 return sendOpenAiError(reply, 404, `No provider serves ${body.model}`, 'invalid_request_error', 'model_not_found');
             }
@@ -86,20 +85,7 @@ export default class ChatCompletionProxy{
 
             const firstByteMs = body.stream === true ? config.upstreamFirstByteTimeoutMs : null;
             const plan = { build, signal: abort.signal, log: request.log, caller: { apiKeyId: apiKey.id, model: body.model }, firstByteMs };
-            execution = await this.#executor.runStream({ ...plan, providers: serving });
-
-            if(execution.response.status === 400){
-                const rejection = Buffer.from(await execution.response.arrayBuffer());
-                const { provider } = execution;
-
-                if(completionCeiling.rejected(provider.id, body, rejection)){
-                    completionCeiling.remember(provider.id);
-                    request.log.info({ provider: provider.name }, 'gateway retrying the ceiling as max_completion_tokens');
-                    execution = await this.#executor.runStream({ ...plan, providers: [provider] });
-                }else{
-                    execution = { provider, response: new Response(rejection, execution.response) };
-                }
-            }
+            execution = await runStreamWithCeiling(this.#executor, { ...plan, providers: serving }, body);
         }catch(cause: unknown){
             if(cause instanceof RuntimeError){
                 return sendOpenAiError(reply, cause.statusCode, cause.message, 'server_error');
