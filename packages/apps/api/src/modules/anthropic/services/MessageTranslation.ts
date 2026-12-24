@@ -20,7 +20,6 @@ import {
     AnthropicTokenCount,
     AnthropicTool,
     AnthropicToolChoice,
-    AnthropicToolResultBlock,
     AnthropicToolUseBlock,
     AnthropicUsage,
     AnthropicWireBlock,
@@ -31,14 +30,16 @@ const EFFORT_LOW_CEILING = 4_096;
 const EFFORT_MEDIUM_CEILING = 16_384;
 const EFFORTS = new Set(['low', 'medium', 'high']);
 
-const blockText = (content: string | AnthropicWireBlock[] | undefined): string => {
+const blockText = (content: unknown): string => {
     if(typeof content === 'string') return content;
     if(!Array.isArray(content)) return '';
 
-    return content
-        .filter((block) => block.type === 'text' && typeof block.text === 'string')
-        .map((block) => block.text as string)
-        .join('\n');
+    const texts: string[] = [];
+    for(const block of content as AnthropicWireBlock[]){
+        if(block.type === 'text' && typeof block.text === 'string') texts.push(block.text);
+    }
+
+    return texts.join('\n');
 };
 
 const systemText = (system: AnthropicMessagesRequest['system']): string | null => {
@@ -52,7 +53,7 @@ const systemText = (system: AnthropicMessagesRequest['system']): string | null =
 const imagePartOf = (block: AnthropicWireBlock): ChatContentPart | null => {
     if(block.type !== 'image' || typeof block.source !== 'object' || block.source === null) return null;
 
-    const source = block.source as { type?: unknown; media_type?: unknown; data?: unknown; url?: unknown };
+    const source = block.source as Record<string, unknown>;
     if(source.type === 'base64' && typeof source.media_type === 'string' && typeof source.data === 'string'){
         return { type: 'image_url', image_url: { url: `data:${source.media_type};base64,${source.data}` } };
     }
@@ -80,14 +81,14 @@ const toolCallsOf = (blocks: AnthropicWireBlock[]): ChatToolCall[] => {
 
     for(const block of blocks){
         if(block.type !== 'tool_use') continue;
+        if(typeof block.id !== 'string' || typeof block.name !== 'string') continue;
 
-        const tool = block as unknown as AnthropicToolUseBlock;
         calls.push({
-            id: tool.id,
+            id: block.id,
             type: 'function',
             function: {
-                name: tool.name,
-                arguments: JSON.stringify(tool.input ?? {})
+                name: block.name,
+                arguments: JSON.stringify(block.input ?? {})
             }
         });
     }
@@ -95,7 +96,7 @@ const toolCallsOf = (blocks: AnthropicWireBlock[]): ChatToolCall[] => {
     return calls;
 };
 
-const assistantMessages = (message: AnthropicRequestMessage, blocks: AnthropicWireBlock[]): ChatMessage[] => {
+const assistantMessageOf = (blocks: AnthropicWireBlock[]): ChatMessage => {
     const text = blockText(blocks);
     const toolCalls = toolCallsOf(blocks);
     const assistant: ChatMessage = {
@@ -104,20 +105,19 @@ const assistantMessages = (message: AnthropicRequestMessage, blocks: AnthropicWi
     };
 
     if(toolCalls.length > 0) assistant.tool_calls = toolCalls;
-    return [assistant];
+    return assistant;
 };
 
-const userMessages = (message: AnthropicRequestMessage, blocks: AnthropicWireBlock[]): ChatMessage[] => {
+const userMessagesOf = (blocks: AnthropicWireBlock[]): ChatMessage[] => {
     const toolResults: ChatMessage[] = [];
     const parts: ChatContentPart[] = [];
 
     for(const block of blocks){
-        if(block.type === 'tool_result'){
-            const result = block as unknown as AnthropicToolResultBlock;
+        if(block.type === 'tool_result' && typeof block.tool_use_id === 'string'){
             toolResults.push({
                 role: 'tool',
-                tool_call_id: result.tool_use_id,
-                content: blockText(result.content)
+                tool_call_id: block.tool_use_id,
+                content: blockText(block.content)
             });
             continue;
         }
@@ -142,13 +142,14 @@ const messagesOf = (messages: AnthropicRequestMessage[]): ChatMessage[] => {
 
     for(const message of messages){
         if(typeof message.content === 'string'){
-            result.push({ role: message.role === 'assistant' ? 'assistant' : message.role === 'system' ? 'system' : 'user', content: message.content });
+            const role = message.role === 'assistant' ? 'assistant' : message.role === 'system' ? 'system' : 'user';
+            result.push({ role, content: message.content });
             continue;
         }
 
         const blocks = Array.isArray(message.content) ? message.content : [];
         if(message.role === 'assistant'){
-            result.push(...assistantMessages(message, blocks));
+            result.push(assistantMessageOf(blocks));
             continue;
         }
 
@@ -157,7 +158,7 @@ const messagesOf = (messages: AnthropicRequestMessage[]): ChatMessage[] => {
             continue;
         }
 
-        result.push(...userMessages(message, blocks));
+        result.push(...userMessagesOf(blocks));
     }
 
     return result;
@@ -379,4 +380,4 @@ export const anthropicError = (status: number, message: string): { status: numbe
     };
 };
 
-export const errorEnvelopeOf = (status: number, message: string): AnthropicErrorBody => anthropicError(status, message).body;
+

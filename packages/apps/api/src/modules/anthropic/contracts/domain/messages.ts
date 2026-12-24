@@ -55,6 +55,13 @@ export interface AnthropicThinkingBlock{
 
 export interface AnthropicWireBlock{
     type?: unknown;
+    text?: unknown;
+    id?: unknown;
+    name?: unknown;
+    input?: unknown;
+    tool_use_id?: unknown;
+    content?: unknown;
+    source?: unknown;
     [field: string]: unknown;
 }
 

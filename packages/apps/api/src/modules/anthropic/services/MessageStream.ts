@@ -13,7 +13,6 @@ import { anthropicUsageOf, stopReasonOf } from './MessageTranslation';
 interface BlockState{
     index: number;
     kind: 'text' | 'thinking' | 'tool';
-    toolKey: string | null;
 }
 
 export interface TranslatedStream{
@@ -23,9 +22,8 @@ export interface TranslatedStream{
 
 const encoder = new TextEncoder();
 
-const frameOf = (event: AnthropicStreamEvent): string => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
-
-const bytesOf = (events: AnthropicStreamEvent[]): Uint8Array => encoder.encode(events.map(frameOf).join(''));
+const bytesOf = (events: AnthropicStreamEvent[]): Uint8Array =>
+    encoder.encode(events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(''));
 
 const toolKeyOf = (call: CompletionToolCall, position: number): string => {
     if(typeof call.index === 'number') return `index:${call.index}`;
@@ -88,7 +86,7 @@ export const translateStream = (source: ReadableStream<Uint8Array>, model: strin
     };
 
     const openBlock = (kind: BlockState['kind'], key: string, contentBlock: AnthropicResponseBlock | { type: 'thinking'; thinking: string; signature: string }, events: AnthropicStreamEvent[]): BlockState => {
-        const state: BlockState = { index: nextIndex++, kind, toolKey: kind === 'tool' ? key : null };
+        const state: BlockState = { index: nextIndex++, kind };
         blocks.set(key, state);
         events.push({ type: 'content_block_start', index: state.index, content_block: contentBlock });
         return state;
@@ -196,12 +194,3 @@ export const translateStream = (source: ReadableStream<Uint8Array>, model: strin
 
     return { stream, info };
 };
-
-export const streamError = (message: string): Uint8Array => bytesOf([{
-    type: 'error',
-    error: { type: 'api_error', message }
-}]);
-
-export const streamPing = (): Uint8Array => bytesOf([{ type: 'ping' }]);
-
-export { frameOf };
