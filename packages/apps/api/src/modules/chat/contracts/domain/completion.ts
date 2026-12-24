@@ -44,7 +44,7 @@ export interface CompletionToolCall{
     };
 }
 
-interface CompletionDelta{
+export interface CompletionDelta{
     role?: string | null;
     content?: string | null;
     reasoning_content?: string | null;

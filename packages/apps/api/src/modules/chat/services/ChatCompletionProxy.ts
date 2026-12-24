@@ -3,7 +3,7 @@ import { RuntimeError } from '@pollium/readable/app/errors';
 import { ChatCompletionRequest, CompletionUsage } from '../contracts/domain/completion';
 import { completionCeiling } from './CompletionCeiling';
 import { reasoningShape } from './ReasoningShape';
-import { estimatedTokens, tapSseUsage } from './StreamUsage';
+import { estimatedTokens, sentCharsOf, tapSseUsage } from './StreamUsage';
 import { runStreamWithCeiling } from './CeilingRetry';
 import { servingProviders } from './serving-providers';
 import { secretCipher } from '@/shared/cipher';
@@ -33,10 +33,6 @@ const sendOpenAiError = (reply: FastifyReply, status: number, message: string, t
     const body: OpenAiErrorBody = { error: { message, type, code } };
     return reply.status(status).send(body);
 };
-
-const charsOf = (value: unknown): number => value === undefined ? 0 : JSON.stringify(value).length;
-
-const sentCharsOf = (body: ChatCompletionRequest): number => charsOf(body.messages) + charsOf(body.tools);
 
 const usageOf = (payload: unknown): CompletionUsage | undefined => {
     if(typeof payload !== 'object' || payload === null) return undefined;

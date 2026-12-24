@@ -28,14 +28,12 @@ const credentialOf = (headers: IncomingHttpHeaders, shape: AuthShape): string | 
 
 export const authenticateClient = async (headers: IncomingHttpHeaders, shape: AuthShape | AuthShape[]): Promise<ApiKey> => {
     const shapes = Array.isArray(shape) ? shape : [shape];
-    const secret = shapes.map((candidate) => credentialOf(headers, candidate)).find((value) => value !== null);
-    if(secret === undefined) throw ApiKeyError.Unauthorized();
+    const secrets = shapes.map((candidate) => credentialOf(headers, candidate)).filter((value) => value !== null);
 
-    const key = await ApiKey.findOneBy({
-        keyHash: hashOf(secret),
-        isActive: true
-    });
+    for(const secret of secrets){
+        const key = await ApiKey.findOneBy({ keyHash: hashOf(secret), isActive: true });
+        if(key !== null) return key;
+    }
 
-    if(key === null) throw ApiKeyError.Unauthorized();
-    return key;
+    throw ApiKeyError.Unauthorized();
 };
