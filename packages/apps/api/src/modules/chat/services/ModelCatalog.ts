@@ -1,11 +1,11 @@
 import Provider from '@/modules/providers/models/Provider';
-import { authenticateClient, BEARER_AUTH } from '@/modules/keys/services/authenticate';
+import { authenticateClient, BEARER_OR_API_KEY_AUTH } from '@/modules/keys/services/authenticate';
 import { CatalogModel, ModelCatalog } from '@sentinel/contracts/providers/domain';
 import { IncomingHttpHeaders } from 'node:http';
 
 export default class ModelCatalogService{
     async list(headers: IncomingHttpHeaders): Promise<ModelCatalog>{
-        await authenticateClient(headers, BEARER_AUTH);
+        await authenticateClient(headers, BEARER_OR_API_KEY_AUTH);
         const providers = await Provider.find({
             where: { kind: 'chat', isActive: true },
             order: { id: 'ASC' }
