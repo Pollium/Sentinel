@@ -339,4 +339,17 @@ describe('translateStream', () => {
 
         expect(events.map((event) => event.type)).toEqual(['message_start', 'message_delta', 'message_stop']);
     });
+
+    it('surfaces an upstream error chunk as an Anthropic error event and stops', async () => {
+        const { events } = await collect([
+            'data: {"choices":[{"delta":{"content":"hi"}}]}\n\n',
+            'data: {"error":{"message":"upstream overloaded"}}\n\n'
+        ]);
+
+        expect(events[events.length - 1]).toEqual({
+            type: 'error',
+            error: { type: 'api_error', message: 'upstream overloaded' }
+        });
+        expect(events.some((event) => event.type === 'message_stop')).toBe(false);
+    });
 });

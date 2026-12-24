@@ -77,6 +77,13 @@ describe('anthropic messages proxy', () => {
         expect(upstream.calls).toHaveLength(0);
     });
 
+    it('rejects a non-object body in the Anthropic envelope', async () => {
+        const res = await post([1, 2, 3]);
+
+        expect(res.statusCode).toBe(400);
+        expect(res.json()).toEqual({ type: 'error', error: { type: 'invalid_request_error', message: 'Request body must be a JSON object' } });
+    });
+
     it('translates the request, calls the provider and answers with an Anthropic message', async () => {
         const provider = await seedChatProvider({ modelMap: { 'claude-sonnet-4-5': 'vendor/claude' } });
         upstream.enqueue({

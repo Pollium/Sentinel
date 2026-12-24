@@ -1,5 +1,6 @@
 import Provider from '@/modules/providers/models/Provider';
 import { RuntimeError } from '@pollium/readable/app/errors';
+import ApiKey from '@/modules/keys/models/ApiKey';
 import { ChatCompletionRequest, CompletionResponse } from '@/modules/chat/contracts/domain/completion';
 import { completionCeiling } from '@/modules/chat/services/CompletionCeiling';
 import { reasoningShape } from '@/modules/chat/services/ReasoningShape';
@@ -26,8 +27,34 @@ import { translateStream } from './MessageStream';
 
 export const MESSAGES_BODY_LIMIT = 20_000_000;
 
+interface RequestFields{
+    body: ChatCompletionRequest;
+    model: string;
+    thinking: boolean;
+    startedAt: number;
+}
+
+type RunResult =
+    | { kind: 'ok'; execution: StreamExecution }
+    | { kind: 'error'; status: number; message: string };
+
 const sendAnthropicError = (reply: FastifyReply, status: number, message: string) =>
     reply.status(status).send(anthropicError(status, message).body);
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const authenticateOrReply = async (request: FastifyRequest, reply: FastifyReply): Promise<ApiKey | null> => {
+    try{
+        return await authenticateClient(request.headers, BEARER_OR_API_KEY_AUTH);
+    }catch(cause: unknown){
+        if(cause instanceof RuntimeError){
+            sendAnthropicError(reply, cause.statusCode, cause.message);
+            return null;
+        }
+        throw cause;
+    }
+};
 
 const upstreamMessageOf = (text: string, fallback: string): string => {
     let payload: unknown;
@@ -37,13 +64,11 @@ const upstreamMessageOf = (text: string, fallback: string): string => {
         return fallback;
     }
 
-    if(typeof payload !== 'object' || payload === null) return fallback;
+    if(!isObject(payload)) return fallback;
 
-    const error = (payload as { error?: unknown }).error;
+    const error = payload.error;
     if(typeof error === 'string') return error;
-    if(typeof error === 'object' && error !== null && typeof (error as { message?: unknown }).message === 'string'){
-        return (error as { message: string }).message;
-    }
+    if(isObject(error) && typeof error.message === 'string') return error.message;
 
     return fallback;
 };
@@ -55,28 +80,49 @@ export default class MessagesProxy{
     #executor = new ProviderExecutor();
 
     async handle(request: FastifyRequest, reply: FastifyReply){
-        let apiKey: Awaited<ReturnType<typeof authenticateClient>>;
-        try{
-            apiKey = await authenticateClient(request.headers, BEARER_OR_API_KEY_AUTH);
-        }catch(cause: unknown){
-            if(cause instanceof RuntimeError) return sendAnthropicError(reply, cause.statusCode, cause.message);
-            throw cause;
-        }
+        const apiKey = await authenticateOrReply(request, reply);
+        if(apiKey === null) return;
 
         trackInFlight(reply);
+
+        if(!isObject(request.body)) return sendAnthropicError(reply, 400, 'Request body must be a JSON object');
 
         const raw = request.body as AnthropicMessagesRequest;
         const translated = translateRequest(raw);
         if(translated.kind === 'invalid') return sendAnthropicError(reply, 400, translated.message);
 
-        const body: ChatCompletionRequest = translated.body;
-        const model = translated.model;
-        const startedAt = Date.now();
+        const fields: RequestFields = {
+            body: translated.body,
+            model: translated.model,
+            thinking: wantsThinking(raw),
+            startedAt: Date.now()
+        };
 
-        let execution: StreamExecution;
+        const run = await this.#run(request, apiKey, fields);
+        if(run.kind === 'error') return sendAnthropicError(reply, run.status, run.message);
+
+        return this.#respond(request, reply, apiKey, fields, run.execution);
+    }
+
+    async countTokens(request: FastifyRequest, reply: FastifyReply){
+        if(await authenticateOrReply(request, reply) === null) return;
+
+        if(!isObject(request.body)) return sendAnthropicError(reply, 400, 'Request body must be a JSON object');
+
+        const body = request.body as AnthropicMessagesRequest;
+        if(typeof body.model !== 'string' || body.model === '') return sendAnthropicError(reply, 400, 'model is required');
+        if(!Array.isArray(body.messages)) return sendAnthropicError(reply, 400, 'messages is required');
+
+        const count: AnthropicTokenCount = countTokensOf(body);
+        return reply.status(200).send(count);
+    }
+
+    async #run(request: FastifyRequest, apiKey: ApiKey, fields: RequestFields): Promise<RunResult>{
+        const { body, model } = fields;
+
         try{
             const serving = await servingProviders(model);
-            if(serving.length === 0) return sendAnthropicError(reply, 404, `No provider serves ${model}`);
+            if(serving.length === 0) return { kind: 'error', status: 404, message: `No provider serves ${model}` };
 
             const abort = new AbortController();
             request.raw.on('close', () => abort.abort());
@@ -102,12 +148,16 @@ export default class MessagesProxy{
 
             const firstByteMs = body.stream === true ? config.upstreamFirstByteTimeoutMs : null;
             const plan = { build, signal: abort.signal, log: request.log, caller: { apiKeyId: apiKey.id, model }, firstByteMs };
-            execution = await runStreamWithCeiling(this.#executor, { ...plan, providers: serving }, body);
+            const execution = await runStreamWithCeiling(this.#executor, { ...plan, providers: serving }, body);
+            return { kind: 'ok', execution };
         }catch(cause: unknown){
-            if(cause instanceof RuntimeError) return sendAnthropicError(reply, cause.statusCode, cause.message);
+            if(cause instanceof RuntimeError) return { kind: 'error', status: cause.statusCode, message: cause.message };
             throw cause;
         }
+    }
 
+    async #respond(request: FastifyRequest, reply: FastifyReply, apiKey: ApiKey, fields: RequestFields, execution: StreamExecution){
+        const { body, model, thinking, startedAt } = fields;
         const { provider, response } = execution;
         reply.header('x-gateway-provider', provider.name);
 
@@ -131,24 +181,7 @@ export default class MessagesProxy{
             return sendAnthropicError(reply, response.status, upstreamMessageOf(rejection, `Upstream returned ${response.status}`));
         }
 
-        if(body.stream !== true){
-            const payload = await response.json() as CompletionResponse;
-            const usage = openAiTokensOf(payload.usage);
-            record(usage.inputTokens, usage.cachedTokens, usage.outputTokens);
-
-            const translatedResponse = translateResponse(payload, wantsThinking(raw));
-            const message: AnthropicMessageResponse = {
-                id: translatedResponse.id,
-                type: 'message',
-                role: 'assistant',
-                model,
-                content: translatedResponse.content,
-                stop_reason: translatedResponse.stop_reason,
-                stop_sequence: null,
-                usage: translatedResponse.usage
-            };
-            return reply.status(200).send(message);
-        }
+        if(body.stream !== true) return this.#sendMessage(reply, response, model, thinking, record);
 
         const upstream = response.body;
         if(upstream === null){
@@ -157,7 +190,7 @@ export default class MessagesProxy{
             return reply.status(502).send(error);
         }
 
-        const streamed = translateStream(upstream, model, wantsThinking(raw));
+        const streamed = translateStream(upstream, model, thinking);
         let settled = false;
         const recordOnce = () => {
             if(settled) return;
@@ -177,19 +210,22 @@ export default class MessagesProxy{
         return reply.status(200).send(streamed.stream);
     }
 
-    async countTokens(request: FastifyRequest, reply: FastifyReply){
-        try{
-            await authenticateClient(request.headers, BEARER_OR_API_KEY_AUTH);
-        }catch(cause: unknown){
-            if(cause instanceof RuntimeError) return sendAnthropicError(reply, cause.statusCode, cause.message);
-            throw cause;
-        }
+    async #sendMessage(reply: FastifyReply, response: Response, model: string, thinking: boolean, record: (input: number, cached: number, output: number) => void){
+        const payload = await response.json() as CompletionResponse;
+        const usage = openAiTokensOf(payload.usage);
+        record(usage.inputTokens, usage.cachedTokens, usage.outputTokens);
 
-        const body = request.body as AnthropicMessagesRequest;
-        if(typeof body.model !== 'string' || body.model === '') return sendAnthropicError(reply, 400, 'model is required');
-        if(!Array.isArray(body.messages)) return sendAnthropicError(reply, 400, 'messages is required');
-
-        const count: AnthropicTokenCount = countTokensOf(body);
-        return reply.status(200).send(count);
+        const translated = translateResponse(payload, thinking);
+        const message: AnthropicMessageResponse = {
+            id: translated.id,
+            type: 'message',
+            role: 'assistant',
+            model,
+            content: translated.content,
+            stop_reason: translated.stop_reason,
+            stop_sequence: null,
+            usage: translated.usage
+        };
+        return reply.status(200).send(message);
     }
 }

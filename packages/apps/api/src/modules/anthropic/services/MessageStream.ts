@@ -97,6 +97,13 @@ export const translateStream = (source: ReadableStream<Uint8Array>, model: strin
         const events: AnthropicStreamEvent[] = [];
         ensureStarted(events);
 
+        if(typeof chunk.error?.message === 'string'){
+            stopped = true;
+            events.push({ type: 'error', error: { type: 'api_error', message: chunk.error.message } });
+            emit(controller, events);
+            return;
+        }
+
         const choice = chunk.choices?.[0];
         const delta = choice?.delta;
 
