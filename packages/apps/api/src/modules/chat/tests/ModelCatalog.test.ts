@@ -76,4 +76,18 @@ describe('chat model catalog', () => {
         await seedApiKey();
         expect((await read()).json()).toEqual({ object: 'list', data: [] });
     });
+
+    it('accepts an Anthropic client key in x-api-key', async () => {
+        await seedApiKey();
+        await seedProvider('chat', { models: [pricedModel('claude-sonnet-4-5')] });
+
+        const res = await ctx.app.inject({
+            method: 'GET',
+            url: '/v1/models',
+            headers: { 'x-api-key': CLIENT_SECRET }
+        });
+
+        expect(res.statusCode).toBe(200);
+        expect(res.json().data.map((model: { id: string }) => model.id)).toEqual(['claude-sonnet-4-5']);
+    });
 });

@@ -11,25 +11,29 @@ export interface AuthShape{
 export const BEARER_AUTH: AuthShape = { header: 'authorization', prefix: 'Bearer' };
 export const TOKEN_AUTH: AuthShape = { header: 'authorization', prefix: 'Token' };
 export const SUBSCRIPTION_AUTH: AuthShape = { header: 'x-subscription-token', prefix: null };
+export const API_KEY_AUTH: AuthShape = { header: 'x-api-key', prefix: null };
+export const BEARER_OR_API_KEY_AUTH: AuthShape[] = [BEARER_AUTH, API_KEY_AUTH];
 
-const credentialOf = (headers: IncomingHttpHeaders, shape: AuthShape): string => {
+const credentialOf = (headers: IncomingHttpHeaders, shape: AuthShape): string | null => {
     const value = headers[shape.header];
-    if(typeof value !== 'string') throw ApiKeyError.Unauthorized();
+    if(typeof value !== 'string') return null;
 
     if(shape.prefix === null) return value;
 
     const prefix = `${shape.prefix} `;
-    if(!value.startsWith(prefix)) throw ApiKeyError.Unauthorized();
+    if(!value.startsWith(prefix)) return null;
 
     return value.slice(prefix.length);
 };
 
-export const authenticateClient = async (headers: IncomingHttpHeaders, shape: AuthShape): Promise<ApiKey> => {
-    const key = await ApiKey.findOneBy({
-        keyHash: hashOf(credentialOf(headers, shape)),
-        isActive: true
-    });
+export const authenticateClient = async (headers: IncomingHttpHeaders, shape: AuthShape | AuthShape[]): Promise<ApiKey> => {
+    const shapes = Array.isArray(shape) ? shape : [shape];
+    const secrets = shapes.map((candidate) => credentialOf(headers, candidate)).filter((value) => value !== null);
 
-    if(key === null) throw ApiKeyError.Unauthorized();
-    return key;
+    for(const secret of secrets){
+        const key = await ApiKey.findOneBy({ keyHash: hashOf(secret), isActive: true });
+        if(key !== null) return key;
+    }
+
+    throw ApiKeyError.Unauthorized();
 };
