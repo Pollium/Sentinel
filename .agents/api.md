@@ -21,8 +21,9 @@ src/modules/
     keys/          # ApiKey; authenticateClient(), the secret helpers (utils/)
     providers/     # the pool: Provider/Usage/Failure, activeProviders(), pickProvider(), ProviderHealth,
                    # ProviderExecutor, UsageRecorder, FailureRecorder, InFlight
-    chat/          # POST /v1/chat/completions — OpenAI-compatible, streaming
-    voice/         # /v1/speak, /v1/listen, /v1/models — Deepgram-compatible
+    chat/          # POST /v1/chat/completions — OpenAI-compatible, streaming; GET /v1/models catalog
+    anthropic/     # POST /v1/messages, /v1/messages/count_tokens — Anthropic Messages over the chat pool
+    voice/         # /v1/speak, /v1/listen — Deepgram-compatible
     search/        # GET /res/v1/llm/context — Brave-compatible
     admin/         # /tower/* — what the web reads and writes — and the /tower/live socket
 scripts/invite.ts  # pnpm --filter @sentinel/api invite <email> prints ${WEB_URL}/invitations/<token>
@@ -78,9 +79,20 @@ base URL at the api:
 
 | Kind | Ingress path | Vendor shape | Client auth | Provider auth |
 |---|---|---|---|---|
-| chat | `POST /v1/chat/completions` | OpenAI | `Authorization: Bearer <apiKey>` | `Authorization: Bearer <providerKey>` |
+| chat | `POST /v1/chat/completions`, `GET /v1/models` | OpenAI | `Authorization: Bearer <apiKey>` | `Authorization: Bearer <providerKey>` |
+| chat | `POST /v1/messages`, `POST /v1/messages/count_tokens`, `GET /v1/models` | Anthropic | `x-api-key: <apiKey>` or `Authorization: Bearer <apiKey>` | `Authorization: Bearer <providerKey>` |
 | voice | `POST /v1/speak`, `POST /v1/listen`, `GET /v1/models` | Deepgram | `Authorization: Token <apiKey>` | `Authorization: Token <providerKey>` |
 | search | `GET /res/v1/llm/context` | Brave | `X-Subscription-Token: <apiKey>` | `X-Subscription-Token: <providerKey>` |
+
+The Anthropic face is an ingress dialect, not a new kind: `anthropic/services/MessageTranslation`
+turns an Anthropic Messages request into the OpenAI chat body (whitelisting fields, rejecting server
+tools that have no OpenAI equivalent) and the response back; `MessageStream` translates the OpenAI
+SSE into the Anthropic event sequence (`message_start`, content blocks, `message_delta`,
+`message_stop`). It runs on `servingProviders('chat')` and the same `ProviderExecutor`,
+`CompletionCeiling`, `ReasoningShape`, `UsageRecorder` and `FailureRecorder`, so it inherits
+failover, cooldowns and pricing and is recorded as `kind: 'chat'`. `GET /v1/models` picks the
+Anthropic catalog shape (`ModelDirectory`) when the client sends `anthropic-version` or only
+`x-api-key`; the Deepgram token still goes to the voice proxy.
 
 `authenticateClient()` hashes whatever the caller presented and looks for a live `ApiKey` with that
 `keyHash` — there is no shared ingress secret, and a revoked or deactivated key answers

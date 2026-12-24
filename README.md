@@ -75,6 +75,7 @@ SDK works as is:
 | Kind | Base URL | The key goes in |
 |---|---|---|
 | Chat (OpenAI) | `http://your-host:8080/v1` | `Authorization: Bearer snt_…` |
+| Chat (Anthropic) | `http://your-host:8080` (`/v1/messages`, `/v1/messages/count_tokens`, `/v1/models`) | `x-api-key: snt_…` or `Authorization: Bearer snt_…` |
 | Voice (Deepgram) | `http://your-host:8080` (`/v1/speak`, `/v1/listen`, `/v1/models`) | `Authorization: Token snt_…` |
 | Search (Brave) | `http://your-host:8080/res/v1/llm/context` | `X-Subscription-Token: snt_…` |
 
@@ -86,6 +87,15 @@ curl http://localhost:8080/v1/chat/completions \
 ```
 
 The model has to be listed on at least one active chat provider.
+
+Anthropic clients (the Anthropic SDK, Claude Code) point their base URL at the same host and speak
+`POST /v1/messages`; Sentinel translates the request to OpenAI Chat Completions and runs it through
+the same chat pool, failover, prices and accounting. `GET /v1/models` answers the OpenAI catalog to
+OpenAI clients and the Anthropic one to requests carrying `anthropic-version` or only `x-api-key`.
+
+```sh
+ANTHROPIC_BASE_URL=http://localhost:8080 ANTHROPIC_AUTH_TOKEN=$SENTINEL_KEY claude
+```
 
 ### Operators
 
